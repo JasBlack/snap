@@ -602,8 +602,12 @@ function loadVideo(file) {
     probeFps().then(ok => { if (!ok) estimateFps(); }); // container truth first, timing estimate as fallback
     showFirstFrame(file);
   }, { once: true });
-  video.addEventListener('error', () => {
-    toast('COULD NOT DECODE THIS FILE IN THE BROWSER', true);
+  video.addEventListener('error', () => { // outright refusal (Safari with 4:4:4 H.264, say): explain in place
+    if (state.file !== file) return;
+    state.duration = 0;
+    $('landing').classList.add('hidden');
+    $('workspace').classList.add('active');
+    explainNoPicture();
   }, { once: true });
 }
 
@@ -623,11 +627,20 @@ async function explainNoPicture() {
   });
   const tag = vt ? String(vt.codec || '') : '';
   const name = (CODEC_NAMES.find(([re]) => re.test(tag)) || [null, tag.toUpperCase().slice(0, 24)])[1];
+  // avc1.PPCCLL: PP = profile. Browsers decode 8-bit 4:2:0 H.264 everywhere; these others only in software
+  // decoders (Chrome, Brave), never in Safari, which uses Apple's hardware decoder. Seedance exports 4:4:4.
+  const avcProfile = { 0x6e: 'H.264 HIGH 10 (10-BIT)', 0x7a: 'H.264 4:2:2', 0xf4: 'H.264 4:4:4' }[/^avc[13]\./.test(tag) ? parseInt(tag.slice(5, 7), 16) : -1];
   const convert = 'OR CONVERT IT IN QUICKTIME PLAYER: FILE → EXPORT AS → CHOOSE THE SIZE → GREATER COMPATIBILITY (H.264).';
   let head, body;
   if (moov && !vt) {
     head = 'NO VIDEO TRACK IN THIS FILE';
     body = 'IT ONLY CONTAINS AUDIO.';
+  } else if (avcProfile) {
+    head = `THIS VIDEO IS ${avcProfile}`;
+    body = 'THIS BROWSER ONLY PLAYS STANDARD (4:2:0) H.264. OPEN SNAP IN CHROME OR BRAVE, OR RE-EXPORT THE VIDEO AS STANDARD H.264.';
+  } else if (name === 'H.264') {
+    head = `THIS BROWSER COULDN'T PLAY THIS VIDEO`;
+    body = 'IT IS H.264, WHICH BROWSERS NORMALLY PLAY, SO THE FILE MAY BE DAMAGED OR INCOMPLETE. TRY CHROME, OR RE-EXPORT IT.';
   } else if (name === 'APPLE PRORES') {
     head = 'THIS VIDEO IS APPLE PRORES';
     body = 'ONLY SAFARI CAN PLAY PRORES. OPEN SNAP IN SAFARI, ' + convert;
