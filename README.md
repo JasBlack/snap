@@ -48,4 +48,4 @@ Live at **https://snap.jas.black** (GitHub Pages). It's a static site with no ba
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Bundled third-party code (`lib/`, `ffmpeg/`, `coi-serviceworker.js`) keeps its own license.
+MIT with the Commons Clause, see [LICENSE](LICENSE): free to use, including on commercial work, but not to be sold or built into a paid product. Bundled third-party code (`lib/`, `ffmpeg/`, `coi-serviceworker.js`) keeps its own license.
