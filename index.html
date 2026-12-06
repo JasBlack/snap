@@ -63,6 +63,13 @@
   header{margin:16px 0 2px;flex:none;width:100%;max-width:960px;padding:0 24px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
   /* the title centred over the workspace; the family eye (its menu: updates, support, jas.black) at the right-hand end */
   header>*{grid-row:1}header h1{grid-column:2}header .jb-menu-wrap{grid-column:3;justify-self:end}
+  /* + VIDEO: top left, filled purple like FRAME, as tall as the eye key */
+  #newVideoBtn{grid-column:1;justify-self:start;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:9px;
+    font-size:10px;font-weight:600;letter-spacing:.14em;color:#17181c;background:linear-gradient(145deg,#8b6cff,#c855f5);
+    box-shadow:0 2px 0 #4a33a8,inset 0 1px 0 rgba(255,255,255,.35)}
+  #newVideoBtn:hover{color:#17181c;box-shadow:0 2px 0 #4a33a8,inset 0 1px 0 rgba(255,255,255,.35),0 0 18px rgba(139,108,255,.45)}
+  #newVideoBtn:active{transform:translateY(1px);box-shadow:0 1px 0 #4a33a8,inset 0 1px 0 rgba(255,255,255,.35)}
+  #newVideoBtn span{font-size:15px;line-height:1}
   /* the title: Archivo 800, 13px, .32em, the same in every JAS.BLACK tool (font vendored in lib/, works offline) */
   @font-face{font-family:Archivo;src:url('lib/archivo-800.ttf') format('truetype');font-weight:800;font-display:swap}
   header h1{font:800 13px 'Archivo',sans-serif;letter-spacing:.32em;margin-right:-.32em;color:var(--accent);white-space:nowrap;cursor:default}
@@ -251,7 +258,7 @@
     background:var(--bg);box-shadow:0 0 10px 9px var(--bg);border-radius:8px}
   .groupLabel{width:fit-content;margin-inline:auto}
   /* ---------- phone layout (desktop is untouched: everything below is inside these two queries) ---------- */
-  #newVideoBtn,.markBtn,.forTouch{display:none}
+  .markBtn,.forTouch{display:none}
   @media (hover:none) and (pointer:coarse){.forMouse{display:none}.forTouch{display:inline}}
   @media (max-width:600px){
     body{height:100dvh}
@@ -265,11 +272,7 @@
     header{width:100%;margin:12px 0 0;padding:0 20px;grid-template-columns:1fr auto 1fr;gap:0}
     header h1{grid-column:2;justify-self:center;font-size:17px;margin-right:0}
     header h1::before{width:9px;height:9px}
-    #newVideoBtn{grid-column:3;margin-right:32px;display:inline-flex;align-items:center;gap:6px;justify-self:end;height:44px;padding:0 14px;border-radius:22px;
-      font-size:10px;letter-spacing:.14em;color:var(--accent);background:var(--keyface);box-shadow:var(--emboss)}
-    #newVideoBtn span{font-size:16px;line-height:1}
-    @media (max-width:380px){#newVideoBtn{padding:0 11px}}
-    #newVideoBtn:active{transform:scale(.96)}
+    #newVideoBtn{height:32px;padding:0 11px;font-size:9.5px}
 
     /* the workspace is exactly one screen tall: the video takes whatever height the keys leave, so a tall
        (vertical) video shrinks to fit instead of pushing the keys off the bottom */
@@ -360,6 +363,12 @@ a.jb-mi:hover,a.jb-mi:focus-visible{background:#2c2e35;outline:none}
 .jb-go:disabled{opacity:.5;cursor:default}
 .jb-pop-note{font-size:9px;letter-spacing:.06em;color:var(--dim);text-transform:none}
 .jb-pop-note.ok{color:#39ff88}.jb-pop-note.err{color:#ff8a8a}
+/* family eye key: the same tile in every tool, Growth's (40 px, the eye 29 px inside; 32 / 24 on phones) */
+.jb-menu-wrap>.jb-eye-btn.jb-eye-btn{box-sizing:border-box;width:40px;height:40px;min-width:40px;padding:0;margin:0;display:inline-grid;place-items:center;border-radius:9px;border:1px solid var(--keyline,#303135);background:var(--key,#222326);box-shadow:0 2px 0 var(--keyshadow,var(--shadow,#070708));color:inherit;cursor:pointer;flex:none;-webkit-tap-highlight-color:transparent}
+.jb-menu-wrap>.jb-eye-btn.jb-eye-btn:hover{border-color:var(--muted,#7a7b80)}
+.jb-menu-wrap>.jb-eye-btn.jb-eye-btn:active,.jb-menu-wrap>.jb-eye-btn.jb-eye-btn[aria-expanded=true]{transform:translateY(1px);background:var(--keyon,#1b1c1e);box-shadow:0 1px 0 var(--keyshadow,var(--shadow,#070708)),inset 0 1px 3px rgba(0,0,0,.45)}
+.jb-menu-wrap>.jb-eye-btn.jb-eye-btn svg{width:29px;height:29px;overflow:visible;display:block;flex:none}
+@media (max-width:600px),(hover:none) and (pointer:coarse) and (max-height:500px){.jb-menu-wrap>.jb-eye-btn.jb-eye-btn{width:32px;height:32px;min-width:32px}.jb-menu-wrap>.jb-eye-btn.jb-eye-btn svg{width:24px;height:24px}}
 </style>
 </head>
 <body>
@@ -623,7 +632,7 @@ function toast(msg, isErr) {
 
 /* ================= loading videos ================= */
 $('chooseBtn').addEventListener('click', () => $('fileInput').click());
-$('newVideoBtn').addEventListener('click', () => $('fileInput').click()); // phone layout: open another video
+$('newVideoBtn').addEventListener('click', () => $('fileInput').click()); // + VIDEO, top left: open another video
 $('fileInput').addEventListener('change', e => {
   if (e.target.files[0]) loadVideo(e.target.files[0]);
   e.target.value = '';
