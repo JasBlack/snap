@@ -6,6 +6,7 @@
 <!-- GitHub Pages can't send COOP/COEP headers; this service worker adds them so
      multithreaded ffmpeg works there. No-op when the server already sends them. -->
 <script src="coi-serviceworker.js"></script>
+<script>/* iPhone / iPad: no zoom-in when a text box or list is tapped (pinch-zoom still works there), so they can use the same small type as the rest */if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)){var vm=document.querySelector("meta[name=viewport]");if(vm&&!/maximum-scale/.test(vm.content))vm.content+=",maximum-scale=1"}</script>
 <title>Snap - JAS.BLACK</title>
 <meta name="description" content="Grab stills and cut frame-exact clips from any video, or split it at every scene cut. Runs in your browser, no uploads.">
 <meta name="theme-color" content="#232427">
@@ -322,6 +323,20 @@
     .toast{max-width:100%}
     #progressBar{width:min(300px,76vw)}
     #progressCancel{padding:14px 26px}
+
+    /* flat keys with a plain drop shadow, like the other family tools: no raised 3D look on a phone */
+    .bigBtn,.stepBtn,.roundBtn,#chooseBtn{background:#24252a;border:1px solid #303135;box-shadow:0 3px 8px rgba(0,0,0,.45)}
+    .bigBtn:hover,.bigBtn:active,#chooseBtn:hover{box-shadow:0 3px 8px rgba(0,0,0,.45)}
+    .bigBtn:disabled{background:#24252a;box-shadow:none;opacity:.4}
+    .bigBtn.amber,#btnFrame{background:linear-gradient(145deg,#8b6cff,#c855f5);border-color:transparent;box-shadow:0 3px 8px rgba(0,0,0,.45)}
+    .bigBtn.amber:disabled{background:#24252a;border-color:#303135}
+    #newVideoBtn,#newVideoBtn:hover{box-shadow:0 3px 8px rgba(0,0,0,.45)}
+    header .jb-menu-wrap>.jb-eye-btn.jb-eye-btn{box-shadow:0 3px 8px rgba(0,0,0,.45)}
+    #newVideoBtn:active{box-shadow:0 1px 4px rgba(0,0,0,.45)}
+    .markBtn{box-shadow:0 3px 8px rgba(0,0,0,.35)}
+    #transport,#settings{background:#1d1e22;border:1px solid #2a2b30;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+    #settings input[type=checkbox]{box-shadow:none;background:#141518;border:1px solid #303135}
+    #settings select{box-shadow:none;border:1px solid #303135}
   }
   kbd{display:inline-block;min-width:14px;padding:0 4px;margin:0 1px;border-radius:3px;text-align:center;
     border:1px solid #393b41;background:var(--panel);box-shadow:0 1px 0 rgba(0,0,0,.6);
