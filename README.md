@@ -26,11 +26,12 @@ then open http://localhost:8123.
 - Drop any video anywhere on the page — always replaces the current one.
 - FIRST / FRAME / LAST — instant still download at native resolution. Names: `videoname_frame_001.png`, incrementing.
 - Right-click the timeline to drop in/out markers (or `I` / `O` keys), drag to adjust, then CLIP. Right-click a marker to delete its pair.
-- **Multi-clip** (toggle in settings): mark as many in/out pairs as you like — CLIP exports every section as its own numbered file in one go.
+- **Multi-clip** (toggle in settings): mark as many in/out pairs as you like — CLIP exports every section as its own numbered file in one go, all together in one folder (see below).
 - **SCENES**: finds every hard cut / camera change and turns each scene into a clip on the timeline (alternating purple/green). Then:
   - **Sensitivity** slider re-cuts instantly (no re-analysis).
   - Right-click the timeline or press `C` to add a cut (snaps to the nearest frame); right-click a cut to merge its two scenes; drag a cut to nudge both sides.
-  - CLIP exports every scene as `videoname_scene_001.mp4`, `_002`, … in one pass. More than 5 clips (Chrome/Edge): you pick a folder once and they're written straight into it.
+  - CLIP exports every scene as `videoname_scene_001.mp4`, `_002`, … in one pass.
+- **Several clips arrive in one folder**, `videoname_clips/` (or `videoname_scenes/`). Chrome/Edge: you pick where once and the folder is created there (`_2`, `_3`… if it already exists). Safari, Firefox, Brave and phones: one `videoname_clips.zip` holding that folder (Safari unzips it automatically). A single clip is still a single file.
   - Speed: ~24× real time on 1080p mp4/mov (10 min analysed in ~25 s, memory stays flat). webm/mkv use ffmpeg's scene filter instead (slower).
   - Detects hard cuts; slow dissolves/fades between shots usually won't register — add those with `C`.
 - Long jobs (scene analysis, multi-clip export) have a CANCEL button.

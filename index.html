@@ -1215,6 +1215,79 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
+/* ---------- zip (stored, no compression) ----------
+   Multi-clip downloads where the browser can't write a folder (Safari, Firefox,
+   Brave, phones): one .zip holding a folder of clips. Video doesn't compress, so
+   entries are stored; the result is assembled from Blob parts without copying the
+   clips. Zip64 records are written when the archive passes 4 GB. */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+async function crc32Blob(blob, onBytes) {
+  let c = 0xffffffff;
+  const CHUNK = 16 << 20;
+  for (let off = 0; off < blob.size; off += CHUNK) {
+    const u = new Uint8Array(await blob.slice(off, off + CHUNK).arrayBuffer());
+    for (let i = 0; i < u.length; i++) c = CRC_TABLE[(c ^ u[i]) & 0xff] ^ (c >>> 8);
+    if (onBytes) onBytes(u.length);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+async function makeZip(entries, onProgress) { // entries: [{ name, blob }] → Blob
+  const enc = new TextEncoder();
+  const total = entries.reduce((n, e) => n + e.blob.size, 0);
+  const z64 = total + entries.length * 200 > 0xfffffff0; // sizes / offsets may not fit in 32 bits
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const parts = [], central = [];
+  let offset = 0, done = 0;
+  const ver = z64 ? 45 : 20, FFFF32 = 0xffffffff;
+  for (const e of entries) {
+    const name = enc.encode(e.name), size = e.blob.size;
+    const crc = await crc32Blob(e.blob, n => { done += n; if (onProgress) onProgress(done / (total || 1)); });
+    const lx = z64 ? 20 : 0, local = new DataView(new ArrayBuffer(30 + name.length + lx));
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, ver, true); local.setUint16(6, 0x0800, true); // UTF-8 names
+    local.setUint16(8, 0, true); local.setUint16(10, dosTime, true); local.setUint16(12, dosDate, true);
+    local.setUint32(14, crc, true);
+    local.setUint32(18, z64 ? FFFF32 : size, true); local.setUint32(22, z64 ? FFFF32 : size, true);
+    local.setUint16(26, name.length, true); local.setUint16(28, lx, true);
+    new Uint8Array(local.buffer).set(name, 30);
+    if (z64) { const x = 30 + name.length; local.setUint16(x, 1, true); local.setUint16(x + 2, 16, true);
+      local.setBigUint64(x + 4, BigInt(size), true); local.setBigUint64(x + 12, BigInt(size), true); }
+    parts.push(local.buffer, e.blob);
+    const cx = z64 ? 28 : 0, cen = new DataView(new ArrayBuffer(46 + name.length + cx));
+    cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, ver, true); cen.setUint16(6, ver, true); cen.setUint16(8, 0x0800, true);
+    cen.setUint16(10, 0, true); cen.setUint16(12, dosTime, true); cen.setUint16(14, dosDate, true); cen.setUint32(16, crc, true);
+    cen.setUint32(20, z64 ? FFFF32 : size, true); cen.setUint32(24, z64 ? FFFF32 : size, true);
+    cen.setUint16(28, name.length, true); cen.setUint16(30, cx, true);
+    cen.setUint32(42, z64 ? FFFF32 : offset, true);
+    new Uint8Array(cen.buffer).set(name, 46);
+    if (z64) { const x = 46 + name.length; cen.setUint16(x, 1, true); cen.setUint16(x + 2, 24, true);
+      cen.setBigUint64(x + 4, BigInt(size), true); cen.setBigUint64(x + 12, BigInt(size), true); cen.setBigUint64(x + 20, BigInt(offset), true); }
+    central.push(cen.buffer);
+    offset += local.byteLength + size;
+  }
+  const cdSize = central.reduce((n, b) => n + b.byteLength, 0), cdOffset = offset, n = entries.length;
+  const tail = [];
+  if (z64) {
+    const r = new DataView(new ArrayBuffer(56 + 20));
+    r.setUint32(0, 0x06064b50, true); r.setBigUint64(4, 44n, true); r.setUint16(12, 45, true); r.setUint16(14, 45, true);
+    r.setBigUint64(24, BigInt(n), true); r.setBigUint64(32, BigInt(n), true);
+    r.setBigUint64(40, BigInt(cdSize), true); r.setBigUint64(48, BigInt(cdOffset), true);
+    r.setUint32(56, 0x07064b50, true); r.setBigUint64(64, BigInt(cdOffset + cdSize), true); r.setUint32(72, 1, true);
+    tail.push(r.buffer);
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, z64 ? 0xffff : n, true); end.setUint16(10, z64 ? 0xffff : n, true);
+  end.setUint32(12, z64 ? FFFF32 : cdSize, true); end.setUint32(16, z64 ? FFFF32 : cdOffset, true);
+  tail.push(end.buffer);
+  return new Blob([...parts, ...central, ...tail], { type: 'application/zip' });
+}
+
 /* ================= snip export (ffmpeg.wasm) ================= */
 let ffmpeg = null;
 let ffmpegLoading = null;
@@ -1853,12 +1926,19 @@ $('btnSnip').addEventListener('click', exportSnip);
 async function exportSnip() {
   if (!state.ranges.length) return;
   const ranges = state.ranges.map(r => ({ a: r.a, b: r.b })).sort((x, y) => x.a - y.a);
-  // many clips: write straight into a folder (one prompt) instead of N downloads.
-  // Must run first, while the click still counts as a user gesture.
-  let dir = null;
-  if (ranges.length > 5 && 'showDirectoryPicker' in window) {
-    try { dir = await window.showDirectoryPicker({ id: 'snipsnap', mode: 'readwrite' }); }
-    catch (e) { if (e.name === 'AbortError') return; dir = null; }
+  // 2+ clips arrive together in one folder: written straight into a new subfolder
+  // of a folder the user picks (Chrome/Edge), else one .zip holding that folder.
+  // The picker must open first, while the click still counts as a user gesture.
+  const folder = `${state.base}_${state.sceneMode ? 'scenes' : 'clips'}`;
+  let out = null;
+  if (ranges.length > 1) {
+    if ('showDirectoryPicker' in window) {
+      try {
+        const parent = await window.showDirectoryPicker({ id: 'snipsnap', mode: 'readwrite' });
+        out = { dir: await newSubfolder(parent, folder) };
+      } catch (e) { if (e.name === 'AbortError') return; out = null; }
+    }
+    if (!out) out = { zip: [], folder };
   }
   video.pause();
   $('btnSnip').disabled = true;
@@ -1866,7 +1946,7 @@ async function exportSnip() {
   const naming = state.sceneMode ? 'scene' : 'snip';
   const saved = new Set();
   const save = async (i, blob, ext) => {
-    await saveSnip(blob, ext, ranges[i], naming === 'scene' ? i + 1 : null, dir, ranges.length);
+    await saveSnip(blob, ext, ranges[i], naming === 'scene' ? i + 1 : null, out);
     saved.add(i);
   };
   let input = null, ff = null;
@@ -1894,16 +1974,18 @@ async function exportSnip() {
     }
     setProgress(null);
     if (settings.snipMode === 'copy') toast('LOSSLESS COPY CUTS ON KEYFRAMES — STARTS MAY SHIFT SLIGHTLY EARLIER');
-    if (ranges.length > 1) toast(`DONE — ${saved.size} CLIPS SAVED${dir ? ' TO ' + dir.name.toUpperCase() : ''}`);
+    if (ranges.length > 1) toast(`DONE — ${saved.size} CLIPS ${await finishFolder(out)}`);
   } catch (err) {
     setProgress(null);
     if (err instanceof Cancelled || job.cancelled) {
-      toast(`CANCELLED — ${saved.size} OF ${ranges.length} CLIPS SAVED`);
+      const where = saved.size ? ' ' + await finishFolder(out) : '';
+      toast(`CANCELLED — ${saved.size} OF ${ranges.length} CLIPS SAVED${where}`);
     } else {
       console.error(err);
       let msg = 'CLIP FAILED: ' + String((err && err.message) || err);
       if (settings.snipMode === 'copy') msg += ' — TRY FRAME-EXACT MODE';
       toast(msg, true);
+      if (saved.size && out) toast(`${saved.size} OF ${ranges.length} CLIPS SAVED ${await finishFolder(out)}`);
     }
   } finally {
     if (input) await input.release();
@@ -1912,7 +1994,26 @@ async function exportSnip() {
   }
 }
 
-async function saveSnip(blob, ext, r, sceneNo, dir, total) {
+// a fresh subfolder: "name", or "name_2", "name_3"… if that one exists already
+async function newSubfolder(parent, name) {
+  for (let k = 1; ; k++) {
+    const n = k === 1 ? name : `${name}_${k}`;
+    try { await parent.getDirectoryHandle(n); } catch (e) { return parent.getDirectoryHandle(n, { create: true }); }
+  }
+}
+// after the last clip: zip downloads happen here; returns where the clips went, for the toast
+async function finishFolder(out) {
+  if (!out) return 'SAVED';
+  if (out.dir) return `SAVED TO ${out.dir.name.toUpperCase()}`;
+  if (!out.zip.length) return 'SAVED';
+  setProgress('PACKING ZIP', 0, out.folder + '.zip');
+  const zip = await makeZip(out.zip, f => setProgress('PACKING ZIP', f));
+  setProgress(null);
+  downloadBlob(zip, out.folder + '.zip');
+  return `IN ${out.folder.toUpperCase()}.ZIP`;
+}
+
+async function saveSnip(blob, ext, r, sceneNo, out) { // out: null (single file), { dir }, or { zip, folder }
   let name;
   if (sceneNo) {
     name = `${state.base}_scene_${String(sceneNo).padStart(3, '0')}.${ext}`;
@@ -1920,16 +2021,17 @@ async function saveSnip(blob, ext, r, sceneNo, dir, total) {
     state.snipCounter++;
     name = `${state.base}_clip_${String(state.snipCounter).padStart(3, '0')}.${ext}`;
   }
-  if (dir) {
-    const fh = await dir.getFileHandle(name, { create: true });
+  if (out && out.dir) {
+    const fh = await out.dir.getFileHandle(name, { create: true });
     const w = await fh.createWritable();
     await w.write(blob);
     await w.close();
+  } else if (out) {
+    out.zip.push({ name: `${out.folder}/${name}`, blob });
   } else {
     downloadBlob(blob, name);
-    if (total > 1) await sleep(200); // browsers drop rapid-fire downloads
   }
-  if (total <= 5) toast(`SAVED ${name} (${fmtTime(r.a)} → ${fmtTime(r.b)})`);
+  if (!out) toast(`SAVED ${name} (${fmtTime(r.a)} → ${fmtTime(r.b)})`);
   else $('progressLog').textContent = 'saved ' + name;
 }
 
