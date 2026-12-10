@@ -8,7 +8,7 @@
 <script src="coi-serviceworker.js"></script>
 <script>/* iPhone / iPad: no zoom-in when a text box or list is tapped (pinch-zoom still works there), so they can use the same small type as the rest */if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)){var vm=document.querySelector("meta[name=viewport]");if(vm&&!/maximum-scale/.test(vm.content))vm.content+=",maximum-scale=1"}</script>
 <title>Snap - JAS.BLACK</title>
-<meta name="description" content="Grab stills and cut frame-exact clips from any video, or split it at every scene cut. Runs in your browser, no uploads.">
+<meta name="description" content="Grab stills and cut frame-exact clips from any video or audio file, or split a video at every scene cut. Runs in your browser, no uploads.">
 <meta name="theme-color" content="#232427">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
@@ -18,7 +18,7 @@
 <meta property="og:site_name" content="JAS.BLACK">
 <meta property="og:title" content="Snap - JAS.BLACK">
 <meta name="twitter:title" content="Snap - JAS.BLACK">
-<meta property="og:description" content="Grab stills and cut frame-exact clips from any video, or split it at every scene cut. Runs in your browser, no uploads.">
+<meta property="og:description" content="Grab stills and cut frame-exact clips from any video or audio file, or split a video at every scene cut. Runs in your browser, no uploads.">
 <meta property="og:url" content="https://snap.jas.black/">
 <meta property="og:image" content="https://snap.jas.black/og.png">
 <meta property="og:image:width" content="1200">
@@ -109,6 +109,14 @@
   #noPicture.show{display:block}
   #videoWrap:has(#noPicture.show) #videoShell{display:none}
   #noPicture b{display:block;margin-bottom:8px;color:var(--accent);font-weight:600}
+  /* audio files: a waveform in place of the picture (body.audioMode); .vidOnly controls step aside */
+  #wave{display:none;position:relative;width:100%;height:100%;max-height:300px;border-radius:16px;overflow:hidden;background:#17181c;box-shadow:inset 0 2px 6px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.05);cursor:pointer;touch-action:none}
+  #wave canvas{display:block;width:100%;height:100%}
+  #waveHead{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:var(--green);box-shadow:0 0 6px rgba(57,255,136,.5);pointer-events:none}
+  #waveNote{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;letter-spacing:.2em;color:var(--dim);pointer-events:none}
+  body.audioMode #videoShell,body.audioMode #noPicture,body.audioMode .vidOnly{display:none!important}
+  body.audioMode #wave{display:block}
+  body.audioMode .circleRow{grid-template-columns:repeat(2,minmax(0,1fr))}
   #videoShell{border-radius:16px;overflow:hidden;background:#17181c;box-shadow:inset 0 2px 6px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.05);display:flex}
   video{background:#000;outline:none;display:block}
 
@@ -433,11 +441,11 @@ a.jb-mi:hover,a.jb-mi:focus-visible{background:#2c2e35;outline:none}
 <div id="landing">
   <div class="landTitle"><div class="name">SNAP</div><div class="by">Open source clipping tool</div></div>
   <button id="chooseBtn">CHOOSE<br>VIDEO</button>
-  <div class="hint"><span class="forMouse">DROP ANY VIDEO ON PAGE</span><span class="forTouch">FROM YOUR PHOTOS OR FILES<br>NOTHING IS UPLOADED</span></div>
+  <div class="hint"><span class="forMouse">DROP ANY VIDEO OR AUDIO ON PAGE</span><span class="forTouch">FROM YOUR PHOTOS OR FILES<br>NOTHING IS UPLOADED</span></div>
 </div>
 
 <div id="workspace">
-  <div id="videoWrap"><div id="videoShell"><video id="video" playsinline></video></div><div id="noPicture" role="alert"></div></div>
+  <div id="videoWrap"><div id="videoShell"><video id="video" playsinline></video></div><div id="noPicture" role="alert"></div><div id="wave"><canvas id="waveCanvas"></canvas><div id="waveHead"></div><div id="waveNote"></div></div></div>
 
   <div id="transport">
     <div id="transportRow">
@@ -474,13 +482,13 @@ a.jb-mi:hover,a.jb-mi:focus-visible{background:#2c2e35;outline:none}
     <div class="group">
       <div class="groupLabel">EXPORT CLIP</div>
       <div class="circleRow">
-        <button class="bigBtn" id="btnScenes" title="Find every cut / camera change and turn each scene into a clip">SCENES</button>
+        <button class="bigBtn vidOnly" id="btnScenes" title="Find every cut / camera change and turn each scene into a clip">SCENES</button>
         <button class="bigBtn amber" id="btnSnip" disabled>CLIP</button>
         <button class="bigBtn" id="btnClearMarks" disabled>CLEAR<br>MARKS</button>
       </div>
     </div>
-    <div class="vdiv"></div>
-    <div class="group">
+    <div class="vdiv vidOnly"></div>
+    <div class="group vidOnly">
       <div class="groupLabel">EXTRACT FRAME</div>
       <div class="circleRow">
         <button class="bigBtn" id="btnFirst">FIRST</button>
@@ -491,7 +499,7 @@ a.jb-mi:hover,a.jb-mi:focus-visible{background:#2c2e35;outline:none}
   </div>
 
   <div id="settings">
-    <label>IMAGE
+    <label class="vidOnly">IMAGE
       <select id="setImgFmt">
         <option value="png">PNG</option>
         <option value="jpeg">JPEG</option>
@@ -505,12 +513,12 @@ a.jb-mi:hover,a.jb-mi:focus-visible{background:#2c2e35;outline:none}
         <option value="gif">GIF</option>
       </select>
     </label>
-    <label><input type="checkbox" id="setAudio" checked> AUDIO</label>
+    <label class="vidOnly"><input type="checkbox" id="setAudio" checked> AUDIO</label>
     <label title="Mark several in/out pairs, CLIP exports them all"><input type="checkbox" id="setMulti"> MULTI-CLIP</label>
   </div>
 
   <div id="shortcuts">
-    <span><kbd>space</kbd> play &middot; <kbd>&larr;</kbd><kbd>&rarr;</kbd> frame &middot; <kbd>shift</kbd>+<kbd>&larr;</kbd><kbd>&rarr;</kbd> 1s &middot; <kbd>home</kbd><kbd>end</kbd> ends &middot; <kbd>I</kbd> in &middot; <kbd>O</kbd> out &middot; <kbd>C</kbd> cut &middot; <kbd>S</kbd> still &middot; <kbd>esc</kbd> clear</span>
+    <span><kbd>space</kbd> play &middot; <kbd>&larr;</kbd><kbd>&rarr;</kbd> frame &middot; <kbd>shift</kbd>+<kbd>&larr;</kbd><kbd>&rarr;</kbd> 1s &middot; <kbd>home</kbd><kbd>end</kbd> ends &middot; <kbd>I</kbd> in &middot; <kbd>O</kbd> out &middot; <kbd>C</kbd> cut &middot; <span class="vidOnly"><kbd>S</kbd> still &middot;</span> <kbd>esc</kbd> clear</span>
     <span>right-click a setting resets it</span>
   </div>
 </div>
@@ -525,7 +533,7 @@ a.jb-mi:hover,a.jb-mi:focus-visible{background:#2c2e35;outline:none}
 </div>
 
 <div id="toasts"></div>
-<input type="file" id="fileInput" accept="video/*,.mkv,.mov,.avi,.m4v,.ts,.mts,.wmv,.flv,.gif" hidden>
+<input type="file" id="fileInput" accept="video/*,audio/*,.mkv,.mov,.avi,.m4v,.ts,.mts,.wmv,.flv,.gif,.wav,.wave,.mp3,.m4a,.m4b,.aac,.flac,.ogg,.oga,.opus,.aif,.aiff,.aifc,.wma,.caf,.mka,.weba,.ac3,.wv" hidden>
 
 <script>
 'use strict';
@@ -671,7 +679,7 @@ window.addEventListener('drop', e => {
   e.preventDefault();
   dragDepth = 0;
   $('dropOverlay').classList.remove('show');
-  const f = [...(e.dataTransfer.files || [])].find(f => /^video\//.test(f.type)) || e.dataTransfer.files[0];
+  const f = [...(e.dataTransfer.files || [])].find(f => /^(video|audio)\//.test(f.type)) || e.dataTransfer.files[0];
   if (f) loadVideo(f);
 });
 
@@ -688,6 +696,8 @@ function loadVideo(file) {
   state.fpsKnown = false;
   state.userTouched = false;
   state.sceneData = null;
+  state.wav = state.peaks = state.audioProbe = state.audioCh = state.preview = null;
+  setAudioMode(isAudioFile(file, state.ext));
   clearMarks(true);
   $('noPicture').classList.remove('show');
 
@@ -696,6 +706,7 @@ function loadVideo(file) {
     state.duration = video.duration;
     $('landing').classList.add('hidden');
     $('workspace').classList.add('active');
+    if (state.audioMode) { audioLoaded(file); return; }
     if (!video.videoWidth) explainNoPicture();
     updateSrcInfo();
     updateTimecode();
@@ -707,7 +718,8 @@ function loadVideo(file) {
     state.duration = 0;
     $('landing').classList.add('hidden');
     $('workspace').classList.add('active');
-    explainNoPicture();
+    if (state.audioMode) audioPreview(file); // e.g. AIFF or WMA in Chrome: play a WAV made by ffmpeg
+    else explainNoPicture();
   }, { once: true });
 }
 
@@ -732,9 +744,10 @@ async function explainNoPicture() {
   const avcProfile = { 0x6e: 'H.264 HIGH 10 (10-BIT)', 0x7a: 'H.264 4:2:2', 0xf4: 'H.264 4:4:4' }[/^avc[13]\./.test(tag) ? parseInt(tag.slice(5, 7), 16) : -1];
   const convert = 'OR CONVERT IT IN QUICKTIME PLAYER: FILE → EXPORT AS → CHOOSE THE SIZE → GREATER COMPATIBILITY (H.264).';
   let head, body;
-  if (moov && !vt) {
+  if (moov && !vt) { // an .mp4 / .mov holding only sound: edit it as audio
+    if (video.readyState >= 1) { setAudioMode(true); audioLoaded(myFile); return; }
     head = 'NO VIDEO TRACK IN THIS FILE';
-    body = 'IT ONLY CONTAINS AUDIO.';
+    body = 'IT ONLY CONTAINS AUDIO, IN A FORMAT THIS BROWSER CAN\'T PLAY.';
   } else if (avcProfile) {
     head = `THIS VIDEO IS ${avcProfile}`;
     body = 'THIS BROWSER ONLY PLAYS STANDARD (4:2:0) H.264. OPEN SNAP IN CHROME OR BRAVE, OR RE-EXPORT THE VIDEO AS STANDARD H.264.';
@@ -793,6 +806,7 @@ new ResizeObserver(fitVideo).observe($('videoWrap'));
 video.addEventListener('loadedmetadata', fitVideo);
 
 function updateSrcInfo() {
+  if (state.audioMode) return updateAudioInfo();
   const fpsTxt = state.fpsKnown ? state.fps.toFixed(2).replace(/\.?0+$/, '') + ' FPS' : '~ FPS';
   $('srcInfo').textContent =
     `${state.file.name}  ·  ${video.videoWidth}×${video.videoHeight}  ·  ${fpsTxt}`;
@@ -953,6 +967,7 @@ function updateTimecode() {
     lastPx = px;
     $('playhead').style.transform = `translate(${px - 7}px,-50%)`;
   }
+  if (state.audioMode) placeWaveHead(video.currentTime);
 }
 video.addEventListener('seeked', updateTimecode);
 // smooth playhead during playback; stops when paused so an idle page never redraws
@@ -988,6 +1003,7 @@ function scrubSeek(t) {
   const px = state.duration ? (t / state.duration) * tlWidth : 0;
   lastPx = px;
   $('playhead').style.transform = `translate(${px - 7}px,-50%)`;
+  if (state.audioMode) placeWaveHead(t);
   if (!video.seeking) applyScrub();
 }
 function applyScrub() {
@@ -1086,6 +1102,7 @@ function renderMarks() {
       if (!reg) return;
       reg.style.left = pct(rr.a);
       reg.style.width = ((rr.b - rr.a) / state.duration) * 100 + '%';
+      if (state.audioMode) drawWave(); // clip regions are coloured in the waveform too
     };
     state.ranges.forEach((r, idx) => {
       const region = document.createElement('div');
@@ -1174,7 +1191,7 @@ function seekTo(t) {
 }
 
 async function captureFrame(kind) {
-  if (!state.file) return;
+  if (!state.file || state.audioMode) return;
   video.pause();
   const prev = video.currentTime;
   try {
@@ -1951,7 +1968,7 @@ async function exportSnip() {
   };
   let input = null, ff = null;
   try {
-    if (settings.snipMode === 'precise') {
+    if (settings.snipMode === 'precise' && !state.audioMode) {
       try {
         await snipWebCodecsMulti(ranges, (i, data) => save(i, new Blob([data], { type: 'video/mp4' }), 'mp4'), job);
       } catch (err) {
@@ -1964,16 +1981,25 @@ async function exportSnip() {
     for (let k = 0; k < remaining.length; k++) {
       checkJob(job);
       const i = remaining[k];
+      const tag = remaining.length > 1 ? ` ${k + 1}/${remaining.length}` : '';
+      if (state.audioMode) {
+        const res = await clipAudio(ranges[i].a, ranges[i].b, tag, async () => {
+          if (!input) { ff = await getFFmpeg(); input = await ffmpegInput(ff); }
+          return { ff, path: input.path };
+        });
+        await save(i, res.blob, res.ext);
+        continue;
+      }
       if (!input) {
         ff = settings.snipMode === 'gif' ? await getFFmpegST() : await getFFmpeg();
         input = await ffmpegInput(ff);
       }
-      const tag = remaining.length > 1 ? ` ${k + 1}/${remaining.length}` : '';
       const res = await snipWasmRange(ranges[i].a, ranges[i].b, tag, ff, input.path);
       await save(i, res.blob, res.ext);
     }
     setProgress(null);
-    if (settings.snipMode === 'copy') toast('LOSSLESS COPY CUTS ON KEYFRAMES — STARTS MAY SHIFT SLIGHTLY EARLIER');
+    if (state.audioMode) { if (clipMode() === 'copy' && !state.wav) toast('LOSSLESS COPY CUTS ON CODEC FRAMES — EDGES MAY MOVE BY UP TO ~0.1 S'); }
+    else if (settings.snipMode === 'copy') toast('LOSSLESS COPY CUTS ON KEYFRAMES — STARTS MAY SHIFT SLIGHTLY EARLIER');
     if (ranges.length > 1) toast(`DONE — ${saved.size} CLIPS ${await finishFolder(out)}`);
   } catch (err) {
     setProgress(null);
@@ -1983,7 +2009,7 @@ async function exportSnip() {
     } else {
       console.error(err);
       let msg = 'CLIP FAILED: ' + String((err && err.message) || err);
-      if (settings.snipMode === 'copy') msg += ' — TRY FRAME-EXACT MODE';
+      if (clipMode() === 'copy') msg += state.audioMode ? ' — TRY SAMPLE-EXACT MODE' : ' — TRY FRAME-EXACT MODE';
       toast(msg, true);
       if (saved.size && out) toast(`${saved.size} OF ${ranges.length} CLIPS SAVED ${await finishFolder(out)}`);
     }
@@ -2108,7 +2134,316 @@ function mimeForExt(ext) {
   return {
     mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
     mkv: 'video/x-matroska', avi: 'video/x-msvideo', gif: 'image/gif', ts: 'video/mp2t',
+    wav: 'audio/wav', wave: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4', m4b: 'audio/mp4', aac: 'audio/aac',
+    flac: 'audio/flac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', aif: 'audio/aiff', aiff: 'audio/aiff',
+    aifc: 'audio/aiff', wma: 'audio/x-ms-wma', caf: 'audio/x-caf', mka: 'audio/x-matroska', weba: 'audio/webm',
   }[ext] || 'application/octet-stream';
+}
+
+/* ================= audio files =================
+   Any audio file opens as a waveform in place of the picture. The <video> element
+   plays it; the timeline, markers and multi-clip work as for video, in 10 ms steps.
+   Clips come out in the source's own format: WAV is cut in JS at exact sample
+   boundaries (the samples are copied, nothing is re-encoded); everything else goes
+   through ffmpeg.wasm with the source's codec, sample rate, channels and bitrate. */
+const AUDIO_EXT = /^(wav|wave|mp3|m4a|m4b|aac|flac|ogg|oga|opus|aif|aiff|aifc|wma|caf|mka|weba|ac3|wv)$/;
+function isAudioFile(file, ext) { return AUDIO_EXT.test(ext) || /^audio\//.test(file.type); }
+
+const MODE_TEXT = { precise: ['FRAME-EXACT (RE-ENCODE MP4)', 'SAMPLE-EXACT (SAME FORMAT)'],
+                    copy: ['LOSSLESS COPY (INSTANT, KEYFRAME-SNAPPED)', 'LOSSLESS COPY (CUTS ON CODEC FRAMES)'] };
+function setAudioMode(on) {
+  state.audioMode = on;
+  document.body.classList.toggle('audioMode', on);
+  for (const o of $('setSnipMode').options) {
+    if (MODE_TEXT[o.value]) o.textContent = MODE_TEXT[o.value][on ? 1 : 0];
+    if (o.value === 'gif') { o.hidden = on; o.disabled = on; }
+  }
+  // a saved GIF mode shows (and works) as sample-exact here; the saved setting is kept for videos
+  $('setSnipMode').value = on && settings.snipMode === 'gif' ? 'precise' : settings.snipMode;
+  if (on) { state.fps = 100; state.fpsKnown = true; } // 10 ms steps; the timecode's last field is hundredths
+}
+const clipMode = () => state.audioMode && settings.snipMode === 'gif' ? 'precise' : settings.snipMode;
+
+async function audioLoaded(file, decodeSrc) {
+  state.fps = 100; state.fpsKnown = true;
+  if (/^wave?$/.test(state.ext)) { try { state.wav = await parseWav(file); } catch (e) { state.wav = null; } }
+  if (state.file !== file) return;
+  updateSrcInfo(); updateTimecode(); renderMarks();
+  computePeaks(file, decodeSrc || state.preview || file);
+}
+
+function updateAudioInfo() {
+  const parts = [state.file.name, state.ext.toUpperCase()];
+  const w = state.wav, pr = state.audioProbe;
+  const sr = (w && w.sr) || (pr && pr.sr), ch = (w && w.ch) || state.audioCh || (pr && pr.ch);
+  if (sr) parts.push(+(sr / 1000).toFixed(3) + ' KHZ');
+  if (w) parts.push(w.bits + '-BIT' + (w.float ? ' FLOAT' : ''));
+  else if (pr && pr.kbps && !/^pcm_|^(flac|alac|wavpack|tta)$/.test(pr.codec)) parts.push(pr.kbps + ' KBPS');
+  if (ch) parts.push(ch === 1 ? 'MONO' : ch === 2 ? 'STEREO' : ch + ' CH');
+  $('srcInfo').textContent = parts.join('  ·  ');
+}
+
+/* RIFF WAVE header → where the samples are. PCM, float, A-law/µ-law and
+   EXTENSIBLE only (fixed bytes per sample frame); RF64 and compressed WAV → null (ffmpeg) */
+async function parseWav(file) {
+  const str = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+  if (file.size < 44) return null;
+  const head = new DataView(await file.slice(0, 12).arrayBuffer());
+  if (str(head, 0) !== 'RIFF' || str(head, 8) !== 'WAVE') return null;
+  let off = 12, fmt = null, data = null;
+  for (let n = 0; off + 8 <= file.size && n < 64 && !(fmt && data); n++) {
+    const h = new DataView(await file.slice(off, off + 8).arrayBuffer());
+    const id = str(h, 0), size = h.getUint32(4, true);
+    if (id === 'fmt ') fmt = new Uint8Array(await file.slice(off + 8, off + 8 + size).arrayBuffer());
+    else if (id === 'data') {
+      // 0 or 0xFFFFFFFF: written while streaming, size never filled in; the samples run to the end
+      const open = size === 0 || size === 0xFFFFFFFF || off + 8 + size > file.size;
+      data = { start: off + 8, size: open ? file.size - off - 8 : size };
+      if (open) break;
+    }
+    off += 8 + size + (size & 1);
+  }
+  if (!fmt || !data || fmt.length < 16) return null;
+  const f = new DataView(fmt.buffer, fmt.byteOffset, fmt.byteLength);
+  let tag = f.getUint16(0, true);
+  const ch = f.getUint16(2, true), sr = f.getUint32(4, true), align = f.getUint16(12, true);
+  let bits = f.getUint16(14, true);
+  if (tag === 0xFFFE && fmt.length >= 26) { // EXTENSIBLE: valid bits + the real format in the sub-format GUID
+    bits = f.getUint16(18, true) || bits;
+    tag = f.getUint16(24, true);
+  }
+  if (![1, 3, 6, 7].includes(tag) || !align || !sr || !ch) return null;
+  return { fmt, sr, ch, bits, align, float: tag === 3, start: data.start, frames: Math.floor(data.size / align) };
+}
+
+// a new WAV holding sample frames round(a·rate) … round(b·rate) of the source, header chunk kept as is
+function sliceWav(w, a, b) {
+  const s0 = Math.min(Math.max(Math.round(a * w.sr), 0), w.frames);
+  const s1 = Math.min(Math.max(Math.round(b * w.sr), s0), w.frames);
+  const bytes = (s1 - s0) * w.align, pad = bytes & 1, fpad = w.fmt.length & 1;
+  const riff = 4 + 8 + w.fmt.length + fpad + 8 + bytes + pad;
+  if (riff > 0xFFFFFFFF) return null; // over 4 GB needs RF64: left to ffmpeg
+  const hdr = new DataView(new ArrayBuffer(12 + 8 + w.fmt.length + fpad + 8));
+  const put4 = (o, s) => { for (let i = 0; i < 4; i++) hdr.setUint8(o + i, s.charCodeAt(i)); };
+  put4(0, 'RIFF'); hdr.setUint32(4, riff, true); put4(8, 'WAVE');
+  put4(12, 'fmt '); hdr.setUint32(16, w.fmt.length, true);
+  new Uint8Array(hdr.buffer, 20, w.fmt.length).set(w.fmt);
+  const d = 20 + w.fmt.length + fpad;
+  put4(d, 'data'); hdr.setUint32(d + 4, bytes, true);
+  const body = state.file.slice(w.start + s0 * w.align, w.start + s1 * w.align);
+  return new Blob(pad ? [hdr, body, new Uint8Array(1)] : [hdr, body], { type: 'audio/wav' });
+}
+
+/* waveform: decoded once at a low sample rate (peaks only), 4096 buckets of the loudest sample */
+async function computePeaks(file, src) {
+  const dur = state.duration;
+  state.peaks = null;
+  state.waveNote = 'READING WAVEFORM…';
+  drawWave();
+  if (!(dur > 0) || dur > 3 * 3600 || src.size > (768 << 20)) {
+    state.waveNote = 'NO WAVEFORM FOR A FILE THIS LONG — PLAY AND MARK AS USUAL';
+    drawWave(); return;
+  }
+  let ab = null;
+  for (const rate of [Math.round(Math.max(3000, Math.min(8000, 2e7 / dur))), 22050, 44100]) {
+    try { ab = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await src.arrayBuffer()); break; } catch (e) {}
+    if (state.file !== file) return;
+  }
+  if (state.file !== file) return;
+  if (!ab) { state.waveNote = 'NO WAVEFORM FOR THIS FORMAT — PLAY AND MARK AS USUAL'; drawWave(); return; }
+  const N = 4096, peaks = new Float32Array(N), len = ab.length;
+  for (let c = 0; c < ab.numberOfChannels; c++) {
+    const d = ab.getChannelData(c);
+    for (let i = 0; i < N; i++) {
+      let m = peaks[i];
+      const end = Math.min(len, Math.floor((i + 1) * len / N));
+      for (let j = Math.floor(i * len / N); j < end; j++) { const v = d[j] < 0 ? -d[j] : d[j]; if (v > m) m = v; }
+      peaks[i] = m;
+    }
+  }
+  let top = 0;
+  for (const v of peaks) if (v > top) top = v;
+  if (top > 0) for (let i = 0; i < N; i++) peaks[i] /= top;
+  state.peaks = peaks;
+  state.audioCh = ab.numberOfChannels;
+  updateSrcInfo();
+  drawWave();
+}
+
+function drawWave() {
+  if (!state.audioMode) return;
+  const box = $('wave'), c = $('waveCanvas');
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(box.clientWidth * dpr), h = Math.round(box.clientHeight * dpr);
+  if (!w || !h) return;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  const mid = Math.round(h / 2), one = Math.max(1, Math.round(dpr));
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(0, mid - (one >> 1), w, one);
+  $('waveNote').textContent = state.peaks ? '' : (state.waveNote || '');
+  const p = state.peaks, d = state.duration;
+  if (!p || !d) return;
+  // the same colours as the timeline's clip regions: purple, every second one green
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#8b6cff'); grad.addColorStop(1, '#c855f5');
+  const green = ctx.createLinearGradient(0, 0, 0, h);
+  green.addColorStop(0, '#39ff88'); green.addColorStop(1, '#24bc62');
+  const bar = Math.max(1, Math.round(2 * dpr)), step = bar + one, n = p.length, pad = Math.round(14 * dpr);
+  for (let x = 0; x < w; x += step) {
+    const i0 = Math.floor(x / w * n), i1 = Math.max(i0 + 1, Math.floor((x + step) / w * n));
+    let m = 0;
+    for (let i = i0; i < i1 && i < n; i++) if (p[i] > m) m = p[i];
+    const bh = Math.max(one, Math.round(m * (h - 2 * pad)));
+    const t = (x + bar / 2) / w * d;
+    const k = state.ranges.findIndex(r => t >= r.a && t <= r.b);
+    ctx.fillStyle = k < 0 ? 'rgba(255,255,255,0.26)' : k % 2 ? green : grad;
+    ctx.fillRect(x, mid - (bh >> 1), bar, bh);
+  }
+}
+let waveW = 0;
+new ResizeObserver(() => { waveW = $('wave').clientWidth; drawWave(); placeWaveHead(video.currentTime); }).observe($('wave'));
+function placeWaveHead(t) {
+  const x = state.duration ? Math.min(Math.max(t / state.duration, 0), 1) * waveW : 0;
+  $('waveHead').style.transform = `translateX(${x}px)`;
+}
+// click or drag on the waveform to seek
+{
+  const wave = $('wave');
+  const seekAt = e => {
+    const r = wave.getBoundingClientRect();
+    state.userTouched = true;
+    scrubSeek(Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * state.duration);
+  };
+  wave.addEventListener('pointerdown', e => {
+    if (!state.duration || e.button) return;
+    wave.setPointerCapture(e.pointerId);
+    seekAt(e);
+  });
+  wave.addEventListener('pointermove', e => { if (wave.hasPointerCapture(e.pointerId)) seekAt(e); });
+}
+
+/* a format this browser can't play (AIFF and WMA in Chrome, say): ffmpeg makes a WAV to listen to
+   and draw. Only playback uses it; clips are still cut from the original file. */
+async function audioPreview(file) {
+  const job = startJob();
+  let input = null;
+  try {
+    const ff = await getFFmpeg();
+    input = await ffmpegInput(ff);
+    const info = await probeAudio(ff, input.path);
+    checkJob(job);
+    if (!info.codec) throw new Error('NO AUDIO FOUND IN THIS FILE');
+    if (info.duration > 3 * 3600) throw new Error('THIS BROWSER CAN\'T PLAY IT AND IT IS TOO LONG TO CONVERT HERE');
+    const small = !(info.duration > 600); // long files: mono 16 kHz, enough to hear where to cut
+    const onProg = ({ time }) => { if (info.duration) setProgress('PREPARING PREVIEW', time / 1e6 / info.duration); };
+    setProgress('PREPARING PREVIEW', 0.02, file.name);
+    ff.on('progress', onProg);
+    let code;
+    try {
+      code = await ff.exec([...WASM_THREADS, '-i', input.path, '-map', '0:a:0', '-c:a', 'pcm_s16le',
+        ...(small ? ['-ac', String(Math.min(info.ch || 2, 2))] : ['-ac', '1', '-ar', '16000']), '-threads', '4', '-y', 'preview.wav']);
+    } finally { ff.off('progress', onProg); }
+    if (code !== 0) throw new Error('ffmpeg exited with code ' + code);
+    const data = await ff.readFile('preview.wav');
+    await ff.deleteFile('preview.wav').catch(() => {});
+    setProgress(null);
+    if (state.file !== file) return;
+    const preview = new Blob([data], { type: 'audio/wav' });
+    URL.revokeObjectURL(state.url);
+    state.url = URL.createObjectURL(preview);
+    state.preview = preview; // loadVideo's loadedmetadata listener is still waiting: it fires for this
+    video.src = state.url;
+  } catch (err) {
+    setProgress(null);
+    if (!(err instanceof Cancelled)) toast('COULDN\'T OPEN THIS AUDIO FILE: ' + String((err && err.message) || err), true);
+  } finally {
+    if (input) await input.release();
+    endJob();
+  }
+}
+
+// the source's codec, rate, channels, bitrate and length, read once per file from ffmpeg's stream info
+async function probeAudio(ff, path) {
+  if (state.audioProbe && state.audioProbe.file === state.file) return state.audioProbe;
+  const lines = [];
+  const onLog = ({ message }) => lines.push(message);
+  ff.on('log', onLog);
+  try { await ff.exec(['-hide_banner', '-i', path]); } finally { ff.off('log', onLog); }
+  const line = lines.find(l => /Stream #\d+:\d+.*Audio:/.test(l)) || '';
+  const num = re => { const m = re.exec(line); return m ? +m[1] : 0; };
+  const dm = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(lines.join('\n'));
+  const chm = /Hz,\s*([^,]+),/.exec(line);
+  const chTxt = chm ? chm[1].trim() : '';
+  const info = {
+    file: state.file,
+    codec: (/Audio:\s*([\w-]+)/.exec(line) || [])[1] || '',
+    sr: num(/(\d+) Hz/), kbps: num(/(\d+) kb\/s/),
+    ch: chTxt === 'mono' ? 1 : chTxt === 'stereo' ? 2 : num(/(\d+) channels/) || 0,
+    duration: dm ? +dm[1] * 3600 + +dm[2] * 60 + +dm[3] : 0,
+  };
+  state.audioProbe = info;
+  if (state.audioMode) updateSrcInfo();
+  return info;
+}
+
+// same codec as the source; lossy codecs at the source's bitrate
+function audioCodecArgs(info) {
+  const c = info.codec, kb = info.kbps;
+  const rate = (dflt, lo, hi) => ['-b:a', Math.min(hi, Math.max(lo, kb || dflt)) + 'k'];
+  if (/^pcm_/.test(c) || /^(flac|alac|wavpack|tta)$/.test(c)) return ['-c:a', c];
+  if (c === 'mp3') return ['-c:a', 'libmp3lame', ...rate(320, 32, 320)];
+  if (c === 'aac') return ['-c:a', 'aac', ...rate(256, 32, 512)];
+  if (c === 'vorbis') return ['-c:a', 'libvorbis', ...rate(192, 45, 500)];
+  // libopus above complexity 4 crashes the wasm build on stereo input (both cores); 4 still sounds transparent at these rates
+  if (c === 'opus') return ['-c:a', 'libopus', '-compression_level', '4', ...rate(160, 16, 510)];
+  if (/^(mp2|ac3|eac3|wmav1|wmav2)$/.test(c)) return ['-c:a', c, ...rate(192, 32, 640)];
+  return []; // anything else: the container's default encoder
+}
+// output container by extension, where ffmpeg can't guess it from the file name
+const AUDIO_MUXER = { wave: 'wav', m4a: 'ipod', m4b: 'ipod', aac: 'adts', aif: 'aiff', aifc: 'aiff',
+                      oga: 'ogg', mka: 'matroska', weba: 'webm', wv: 'wv', mov: 'mov', mp4: 'mp4', m4v: 'mp4' };
+
+async function clipAudio(a, b, tag, need) {
+  const mode = clipMode();
+  if (state.wav) { // either mode: the exact samples, copied
+    const blob = sliceWav(state.wav, a, b);
+    if (blob) return { blob, ext: state.ext };
+  }
+  const { ff, path } = await need();
+  const info = await probeAudio(ff, path);
+  const ext = state.ext.replace(/[^a-z0-9]/g, '') || 'm4a';
+  const out = 'out.' + ext;
+  // the WMA encoder puts its 2048-sample frame of delay in front, and nothing in ASF tells players to skip it
+  if (mode !== 'copy' && /^wmav/.test(info.codec) && info.sr) a += 2048 / info.sr, b += 2048 / info.sr;
+  const ss = a.toFixed(6), dur = (b - a).toFixed(6);
+  // mp3 has no index: seeking it in the input lands by byte estimate, so its clips are cut after
+  // decoding from the start. Other formats seek to 2 s before the clip and then cut exactly there.
+  let seek;
+  if (mode === 'copy') seek = info.codec === 'mp3' ? ['-i', path, '-ss', ss, '-t', dur] : ['-ss', ss, '-i', path, '-t', dur];
+  else if (info.codec === 'mp3' || a < 2) seek = ['-i', path, '-ss', ss, '-t', dur];
+  else seek = ['-ss', (a - 2).toFixed(6), '-i', path, '-ss', '2', '-t', dur];
+  const args = [...WASM_THREADS, ...seek, '-map', '0:a', ...(mode === 'copy' ? ['-c:a', 'copy'] : audioCodecArgs(info)),
+                '-threads', '4', ...(AUDIO_MUXER[ext] ? ['-f', AUDIO_MUXER[ext]] : []), '-y', out];
+  const logTail = [];
+  const label = (mode === 'copy' ? 'CLIPPING (LOSSLESS COPY)' : 'CLIPPING (' + (info.codec || ext).toUpperCase().replace(/^PCM_.*/, 'PCM') + ')') + tag;
+  const total = b - a;
+  const onProg = ({ time }) => setProgress(label, typeof time === 'number' && total > 0 ? Math.min(time / 1e6 / total, 1) : 0);
+  const onLog = ({ message }) => { $('progressLog').textContent = message; logTail.push(message); if (logTail.length > 6) logTail.shift(); };
+  ff.on('progress', onProg); ff.on('log', onLog);
+  try {
+    setProgress(label, 0.02, '');
+    const code = await ff.exec(args);
+    if (code !== 0) {
+      const errLine = logTail.filter(l => /error|invalid|could not|failed|not supported/i.test(l)).pop();
+      throw new Error('ffmpeg exited with code ' + code + (errLine ? ' — ' + errLine.slice(0, 120) : ''));
+    }
+  } finally { ff.off('progress', onProg); ff.off('log', onLog); }
+  const data = await ff.readFile(out);
+  await ff.deleteFile(out).catch(() => {});
+  if (!data.length) throw new Error('empty output');
+  return { blob: new Blob([data], { type: mimeForExt(ext) }), ext: state.ext };
 }
 
 /* ================= keyboard ================= */
@@ -2128,7 +2463,7 @@ window.addEventListener('keydown', e => {
     case 'o': case 'O':
       if (state.pending !== null) addMark(video.currentTime); // close it
       break;
-    case 's': case 'S': captureFrame('frame'); break;
+    case 's': case 'S': if (!state.audioMode) captureFrame('frame'); break;
     case 'c': case 'C': splitAt(video.currentTime); break;
     case 'Escape': clearMarks(); break;
   }
