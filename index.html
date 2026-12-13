@@ -250,11 +250,13 @@
   .toast{
     background:var(--panel);border-radius:10px;
     box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05);
-    border-left:3px solid var(--green);
+    border:1px solid var(--line);
     padding:9px 14px;font-size:11px;letter-spacing:.08em;color:var(--txt);
     animation:toastIn .2s ease-out;max-width:70vw;
   }
-  .toast.err{border-left-color:#e0685f;color:#e8a49e}
+  .toast::before{content:'';display:inline-block;flex:none;width:6px;height:6px;margin:0 9px 1px 0;border-radius:50%;vertical-align:middle;background:var(--green);box-shadow:0 0 6px var(--green)}
+  .toast.err{color:#e8a49e}
+  .toast.err::before{background:#e0685f;box-shadow:0 0 6px #e0685f}
   @keyframes toastIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
   /* key hints along the bottom, as in align.jas.black: one line of raised chips, muted words */
