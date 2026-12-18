@@ -61,7 +61,8 @@
     background-repeat:no-repeat;background-position:right 9px center;background-size:8px 5px}
   select:focus{outline:1px solid var(--dim)}
 
-  header{margin:16px 0 2px;flex:none;width:100%;max-width:960px;padding:0 24px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+  /* full window width: + VIDEO and the eye sit in the top corners on every screen size */
+  header{margin:16px 0 2px;flex:none;width:100%;padding:0 24px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
   /* the title centred over the workspace; the family eye (its menu: updates, support, jas.black) at the right-hand end */
   header>*{grid-row:1}header h1{grid-column:2}header .jb-menu-wrap{grid-column:3;justify-self:end}
   /* + VIDEO: top left, filled purple like FRAME, as tall as the eye key (34 px) */
@@ -513,6 +514,7 @@ a.jb-mi:hover,a.jb-mi:focus-visible{background:#2c2e35;outline:none}
         <option value="precise">FRAME-EXACT (RE-ENCODE MP4)</option>
         <option value="copy">LOSSLESS COPY (INSTANT, KEYFRAME-SNAPPED)</option>
         <option value="gif">GIF</option>
+        <option value="frames">EVERY FRAME (IMAGES)</option>
       </select>
     </label>
     <label class="vidOnly"><input type="checkbox" id="setAudio" checked> AUDIO</label>
@@ -1495,8 +1497,9 @@ function videoDecoderConfig(mp4, vt) {
   return cfg;
 }
 
-async function openDecoder(mp4, vt, handlers) {
+async function openDecoder(mp4, vt, handlers, colorSpace) {
   const cfg = videoDecoderConfig(mp4, vt);
+  if (colorSpace) cfg.colorSpace = colorSpace; // used only where the stream itself names none
   cfg.hardwareAcceleration = 'prefer-hardware';
   if (!(await VideoDecoder.isConfigSupported(cfg)).supported) {
     cfg.hardwareAcceleration = 'no-preference';
@@ -1945,6 +1948,7 @@ $('btnSnip').addEventListener('click', exportSnip);
 async function exportSnip() {
   if (!state.ranges.length) return;
   const ranges = state.ranges.map(r => ({ a: r.a, b: r.b })).sort((x, y) => x.a - y.a);
+  if (clipMode() === 'frames') return exportFrames(ranges);
   // 2+ clips arrive together in one folder: written straight into a new subfolder
   // of a folder the user picks (Chrome/Edge), else one .zip holding that folder.
   // The picker must open first, while the click still counts as a user gesture.
@@ -2158,13 +2162,13 @@ function setAudioMode(on) {
   document.body.classList.toggle('audioMode', on);
   for (const o of $('setSnipMode').options) {
     if (MODE_TEXT[o.value]) o.textContent = MODE_TEXT[o.value][on ? 1 : 0];
-    if (o.value === 'gif') { o.hidden = on; o.disabled = on; }
+    if (o.value === 'gif' || o.value === 'frames') { o.hidden = on; o.disabled = on; }
   }
   // a saved GIF mode shows (and works) as sample-exact here; the saved setting is kept for videos
-  $('setSnipMode').value = on && settings.snipMode === 'gif' ? 'precise' : settings.snipMode;
+  $('setSnipMode').value = on && /^(gif|frames)$/.test(settings.snipMode) ? 'precise' : settings.snipMode;
   if (on) { state.fps = 100; state.fpsKnown = true; } // 10 ms steps; the timecode's last field is hundredths
 }
-const clipMode = () => state.audioMode && settings.snipMode === 'gif' ? 'precise' : settings.snipMode;
+const clipMode = () => state.audioMode && /^(gif|frames)$/.test(settings.snipMode) ? 'precise' : settings.snipMode;
 
 async function audioLoaded(file, decodeSrc) {
   state.fps = 100; state.fpsKnown = true;
@@ -2446,6 +2450,177 @@ async function clipAudio(a, b, tag, need) {
   await ff.deleteFile(out).catch(() => {});
   if (!data.length) throw new Error('empty output');
   return { blob: new Blob([data], { type: mimeForExt(ext) }), ext: state.ext };
+}
+
+/* ---------- every frame of the marked clips, as images ----------
+   CLIP in "EVERY FRAME" mode: each frame inside each marked range becomes one image in the
+   IMAGE format, all in one folder <name>_frames (picked folder in Chrome/Edge, else a .zip).
+   A range holds the same frames as a clip of it would: frames timed in [in − ½ frame, out − ½ frame).
+   Files are numbered by their frame number in the source, so they sort and say where they came from. */
+async function exportFrames(ranges) {
+  const folder = `${state.base}_frames`;
+  let out = null;
+  if ('showDirectoryPicker' in window) { // first, while the click still counts as a user gesture
+    try {
+      const parent = await window.showDirectoryPicker({ id: 'snipsnap', mode: 'readwrite' });
+      out = { dir: await newSubfolder(parent, folder) };
+    } catch (e) { if (e.name === 'AbortError') return; out = null; }
+  }
+  const fps = state.fps || 30;
+  const total = ranges.reduce((n, r) => n + Math.max(1, Math.round(r.b * fps) - Math.round(r.a * fps)), 0);
+  if (!out) {
+    // a zip is built in memory: say so before a very long run
+    if (total > 1500 && !confirm(`THAT IS ABOUT ${total} IMAGES. THEY ALL STAY IN MEMORY UNTIL THE ZIP DOWNLOADS — CONTINUE?`)) return;
+    out = { zip: [], folder };
+  }
+  state.userTouched = true; // the start-up fps probe must not rewind the player while we step through it
+  video.pause();
+  $('btnSnip').disabled = true;
+  const job = startJob();
+  const fmt = settings.imgFmt, ext = fmt === 'jpeg' ? 'jpg' : fmt, mime = 'image/' + fmt;
+  const digits = Math.max(5, String(Math.round(state.duration * fps)).length);
+  const part = i => ranges.length > 1 ? `${state.sceneMode ? 'scene' : 'clip'}_${String(i + 1).padStart(3, '0')}_` : '';
+  const label = `EXPORTING ${total} FRAMES`;
+  let saved = 0;
+  const save = async (i, frameNo, blob) => {
+    const name = `${state.base}_${part(i)}frame_${String(frameNo).padStart(digits, '0')}.${ext}`;
+    if (out.dir) {
+      const w = await (await out.dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(blob); await w.close();
+    } else out.zip.push({ name: `${out.folder}/${name}`, blob });
+    saved++;
+    setProgress(label, saved / total, name);
+  };
+  try {
+    setProgress(label, 0, 'reading source');
+    try {
+      await framesWebCodecs(ranges, save, job, mime);
+    } catch (err) {
+      if (err instanceof Cancelled || saved) throw err;
+      console.warn('WebCodecs frame export unavailable, seeking the player instead:', err);
+      await framesBySeeking(ranges, save, job, mime);
+    }
+    setProgress(null);
+    toast(`DONE — ${saved} FRAMES ${await finishFolder(out)}`);
+  } catch (err) {
+    setProgress(null);
+    if (err instanceof Cancelled || job.cancelled) {
+      toast(`CANCELLED — ${saved} OF ${total} FRAMES SAVED` + (saved ? ' ' + await finishFolder(out) : ''));
+    } else {
+      console.error(err);
+      toast('FRAME EXPORT FAILED: ' + String((err && err.message) || err), true);
+      if (saved) toast(`${saved} OF ${total} FRAMES SAVED ${await finishFolder(out)}`);
+    }
+  } finally {
+    endJob();
+    renderMarks();
+  }
+}
+
+/* Video that doesn't say which colour matrix it uses: Chrome's player reads SD (under 720 lines) as
+   BT.601, as ffmpeg does, but its decoder hands out BT.709 frames, so greens came out 216 instead of 255.
+   Frame images must look like the player and the FRAME key: give the decoder the player's guess. */
+function frameColorSpace(vt) {
+  return vt.video && vt.video.height < 720 ? { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', fullRange: false } : null;
+}
+
+// mp4/mov: decode only the GOPs the ranges need, one image per decoded frame (exact frames, no seeking)
+async function framesWebCodecs(ranges, save, job, mime) {
+  webCodecsReady();
+  const n = ranges.length, fps = state.fps || 30, half = (1e6 / fps) / 2;
+  const rs = ranges.map(r => ({ aUs: r.a * 1e6, bUs: r.b * 1e6 }));
+  let decoder = null, vTrack = -1, vi = 0, oi = 0, pendGOP = [], videoDone = false, pipeErr = null, got = 0;
+  const fail = e => { if (!pipeErr) pipeErr = e instanceof Error ? e : new Error(String(e)); };
+  const queue = [];
+  const onFrame = frame => {
+    const ts = frame.timestamp;
+    while (oi < n && ts >= rs[oi].bUs - half) oi++;
+    if (oi >= n || ts < rs[oi].aUs - half) { frame.close(); return; }
+    queue.push({ i: oi, frame });
+  };
+  const cv = new OffscreenCanvas(1, 1), cx = cv.getContext('2d');
+  const drainOne = async () => {
+    const { i, frame } = queue.shift();
+    const no = Math.round(frame.timestamp / 1e6 * fps);
+    try {
+      const w = frame.displayWidth, h = frame.displayHeight;
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      cx.drawImage(frame, 0, 0, w, h);
+    } finally { frame.close(); } // hand the surface back to the decoder before the slow image encode
+    const blob = await cv.convertToBlob({ type: mime, quality: 0.95 });
+    got++;
+    await save(i, no, blob);
+  };
+  const feed = async s => {
+    while (queue.length || decoder.decodeQueueSize > 8) {
+      if (pipeErr) throw pipeErr;
+      checkJob(job);
+      if (queue.length) await drainOne(); else await sleep(2);
+    }
+    decoder.decode(new EncodedVideoChunk({ type: s.sync ? 'key' : 'delta', timestamp: s.ptsUs, duration: s.durUs, data: s.data }));
+  };
+  await demuxMp4(state.file, {
+    job,
+    isDone: () => videoDone,
+    onReady: async (info, mp4) => {
+      const vt = info.videoTracks[0];
+      if (!vt) throw new Error('no video track');
+      // decoded frames come out unrotated; the player turns phone video the right way up
+      const m = mp4.getTrackById(vt.id).tkhd.matrix;
+      if (m[0] !== 0x00010000 || m[4] !== 0x00010000 || m[1] || m[3]) throw new Error('rotated video');
+      vTrack = vt.id;
+      decoder = await openDecoder(mp4, vt, { output: onFrame, error: fail }, frameColorSpace(vt));
+    },
+    onSample: async s => {
+      if (pipeErr) throw pipeErr;
+      if (s.track !== vTrack || videoDone) return;
+      while (vi < n && s.dtsUs > rs[vi].bUs + 2 * half) vi++;
+      if (vi >= n) { videoDone = true; return; }
+      if (s.ptsUs < rs[vi].aUs - half) { if (s.sync) pendGOP = []; pendGOP.push(s); return; }
+      for (const p of pendGOP) await feed(p);
+      pendGOP = [];
+      await feed(s);
+    },
+  });
+  if (!decoder) throw new Error('no video track');
+  let flushed = false;
+  const fl = decoder.flush().then(() => { flushed = true; }, e => { flushed = true; fail(e); });
+  while (!flushed || queue.length) { // keep taking frames while the decoder empties, or it can stall
+    if (pipeErr) throw pipeErr;
+    checkJob(job);
+    if (queue.length) await drainOne(); else await sleep(2);
+  }
+  await fl;
+  decoder.close();
+  if (pipeErr) throw pipeErr;
+  if (!got) throw new Error('no frames decoded in range');
+}
+
+// anything else the browser plays (webm, rotated phone video…): seek the player to the middle of each frame
+async function framesBySeeking(ranges, save, job, mime) {
+  const fps = state.fps || 30, prev = video.currentTime;
+  const c = document.createElement('canvas'), cx = c.getContext('2d');
+  try {
+    for (let i = 0; i < ranges.length; i++) {
+      const k0 = Math.round(ranges[i].a * fps), k1 = Math.max(k0 + 1, Math.round(ranges[i].b * fps));
+      for (let k = k0; k < k1; k++) {
+        checkJob(job);
+        // 'seeked' can come before the new frame is on screen: also wait for it to be presented (or 150 ms)
+        const shown = new Promise(r => {
+          let done = false; const fin = () => { if (!done) { done = true; r(); } };
+          if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fin); else fin();
+          setTimeout(fin, 150);
+        });
+        await seekTo(Math.min((k + 0.5) / fps, Math.max(0, state.duration - 0.0005)));
+        await shown;
+        if (c.width !== video.videoWidth || c.height !== video.videoHeight) { c.width = video.videoWidth; c.height = video.videoHeight; }
+        cx.drawImage(video, 0, 0);
+        const blob = await new Promise(r => c.toBlob(r, mime, 0.95));
+        if (!blob) throw new Error('image encode failed');
+        await save(i, k, blob);
+      }
+    }
+  } finally { await seekTo(prev); }
 }
 
 /* ================= keyboard ================= */

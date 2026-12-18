@@ -44,6 +44,7 @@ then open http://localhost:8123.
   - **Frame-exact** (default) — starts and ends on the exact frames you marked; outputs mp4. Uses WebCodecs (hardware encode, `lib/` demuxer+muxer) for mp4/mov sources — ~1s for a 10s 720p clip, ~5s for 4K. Other containers, rotated phone footage, or older browsers fall back to the ffmpeg.wasm encoder automatically (multithreaded when served with the COOP/COEP headers in `serve.json`).
   - **Lossless copy** — same format, fps, quality; instant; cuts snap to keyframes so the start may shift slightly earlier.
   - **GIF** — native resolution, two-pass palette (memory stays flat for long clips).
+  - **Every frame (images)** — CLIP saves every frame inside the marked section(s) as images in the IMAGE format (PNG / JPEG / WEBP), at native resolution, all in one folder `videoname_frames/` (a `.zip` outside Chrome/Edge, as for multi-clip). Files are named by their frame number in the source, e.g. `videoname_frame_00024.png`; with several sections, `videoname_clip_002_frame_00053.png`. A section holds exactly the frames a clip of it would.
 - Keyboard: Space play, ←/→ frame step, Shift+←/→ 1s, I/O mark, C cut, S save frame, Home/End, Esc clear marks.
 
 ffmpeg.wasm is vendored in `ffmpeg/` (~64 MB, single- and multi-threaded cores) so clipping works offline.
